@@ -1,0 +1,11 @@
+.env*
+*.key
+*secret*
+node_modules/
+.venv/
+dist/
+build/
+__pycache__/
+*.duckdb
+*.duckdb.wal
+data/
