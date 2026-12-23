@@ -1,0 +1,41 @@
+vaerksted_nr,navn,by,region,kundegruppe
+VK-001,Autoværksted Nord 1  ,Holbaek,Sjaelland,B
+VK-002,Autoværksted Øst 2,Herning,Midtjylland,A
+VK-003,Autoværksted Centrum 3,Hilleroed,Hovedstaden,C
+VK-004,Autoværksted Nord 4,Naestved,Sjaelland,A
+VK-005,Autoværksted Vest 5,Naestved,Sjaelland,A
+VK-006,Autoværksted Nord 6,Middelfart,Fyn,B
+VK-007,Autoværksted City 7,Fredericia,Syddanmark,C
+VK-008,Autoværksted Syd 8,Naestved,Sjaelland,C
+VK-009,Autoværksted Øst 9,Fredericia,Syddanmark,C
+VK-010,Autoværksted Syd 10,Hilleroed,Hovedstaden,C
+VK-011,Autoværksted Vest 11,Vejle,Syddanmark,C
+VK-012,Autoværksted Vest 12,Esbjerg,Syddanmark,C
+VK-013,Autoværksted Centrum 13,Herning,Midtjylland,C
+VK-014,Autoværksted Nord 14,Hjoerring,Nordjylland,B
+VK-015,Autoværksted City 15,Randers,Midtjylland,C
+VK-016,Autoværksted Øst 16,Svendborg,Fyn,A
+VK-017,Autoværksted Øst 17,Roskilde,Sjaelland,C
+VK-018,Autoværksted Vest 18,Odense,Fyn,B
+VK-019,Autoværksted Syd 19,Hjoerring,Nordjylland,C
+VK-020,Autoværksted City 20,Svendborg,Fyn,C
+VK-021,Autoværksted Centrum 21,Randers,Midtjylland,B
+VK-022,Autoværksted Øst 22,Slagelse,Sjaelland,B
+VK-023,Autoværksted Vest 23,Ballerup,Hovedstaden,B
+VK-024,Autoværksted Vest 24,Herning,Midtjylland,B
+VK-025,Autoværksted Vest 25,Roskilde,Sjaelland,B
+VK-026,Autoværksted Centrum 26,Randers,Midtjylland,B
+VK-027,Autoværksted Centrum 27  ,Aalborg,Nordjylland,B
+VK-028,Autoværksted Syd 28,Roskilde,Sjaelland,B
+VK-029,Autoværksted Centrum 29,Randers,Midtjylland,B
+VK-030,Autoværksted Syd 30,Svendborg,Fyn,C
+VK-031,Autoværksted Syd 31,Fredericia,Syddanmark,A
+VK-032,Autoværksted Centrum 32,Naestved,Sjaelland,C
+VK-033,Autoværksted Vest 33,Hilleroed,Hovedstaden,C
+VK-034,Autoværksted Nord 34,Fredericia,Syddanmark,A
+VK-035,Autoværksted Centrum 35,Fredericia,Syddanmark,A
+VK-036,Autoværksted Syd 36,Nyborg,Fyn,B
+VK-037,Autoværksted City 37,Ballerup,Hovedstaden,B
+VK-038,Autoværksted Centrum 38,Viborg,Midtjylland,C
+VK-039,Autoværksted Syd 39,Holbaek,Sjaelland,B
+VK-040,Autoværksted City 40,Hjoerring,Nordjylland,B
