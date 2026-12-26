@@ -21,7 +21,7 @@ SELECT
     r.*,
     CASE
         WHEN v.vare_nr IS NULL THEN 'ukendt vare'
-        WHEN r.antal < 0 THEN 'negativt antal'
+        WHEN r.antal <= 0 THEN 'negativt antal'
         WHEN r.nettopris IS NULL THEN 'mangler nettopris'
     END AS aarsag
 FROM renset r
