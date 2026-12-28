@@ -12,11 +12,12 @@ con = duckdb.connect("data/autoparts.duckdb")
 
 start_total = time.perf_counter()
 
+
+for f in sorted((Path("sql") / 'kontrol').glob("*.sql")):
+    con.execute(f.read_text())
+
 try:
     con.begin()
-
-    for f in sorted((Path("sql") / 'kontrol').glob("*.sql")):
-        con.execute(f.read_text())
 
     jobs = con.execute("""
         SELECT lag, filnavn
@@ -36,10 +37,17 @@ try:
             raise
         print(f" {time.perf_counter() - start:.2f}s", layer, f.name)
 
+    must_have_rows = ["silver.varer", "silver.vaerksteder", "silver.ordrer", "silver.ordrelinjer", "gold.fact_ordrelinje"]
+
+    for table in must_have_rows:
+        count = con.execute(f"SELECT COUNT(*) FROM {table}").fetchall()[0][0]
+        if count == 0:
+            raise ValueError(f"{table} is empty")
+
     con.commit()
 
-except Exception:
-    print("failed to update")
+except Exception as e:
+    print(f"failed to update: {e}")
     con.rollback()
     sys.exit(1)
 
