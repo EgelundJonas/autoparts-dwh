@@ -10,27 +10,31 @@ os.chdir(ROOT)
 
 con = duckdb.connect("data/autoparts.duckdb")
 
-LAYERS = ["bronze", "silver", "gold"]
-
 start_total = time.perf_counter()
 
 try:
     con.begin()
 
-    for layer in LAYERS:
-        print(layer)
-        files = sorted((Path("sql") / layer).glob("*.sql"))
-        if not files:
-            print("OBS: no files")
-        for f in files:
-            sql = f.read_text()
-            start = time.perf_counter()
-            try:
-                con.execute(sql)
-            except duckdb.Error as e:
-                print(f"Error in {f.name}: {e}")      
-                raise
-            print(f" {time.perf_counter() - start:.2f}s", f.name)
+    for f in sorted((Path("sql") / 'kontrol').glob("*.sql")):
+        con.execute(f.read_text())
+
+    jobs = con.execute("""
+        SELECT lag, filnavn
+        FROM kontrol.pipeline_kontrol
+        WHERE aktiv = TRUE
+        ORDER BY raekkefoelge
+    """).fetchall()
+    
+    for layer, filename in jobs:
+        f = Path("sql") / layer / filename
+        sql = f.read_text()
+        start = time.perf_counter()
+        try:
+            con.execute(sql)
+        except duckdb.Error as e:
+            print(f"Error in {f.name}: {e}")
+            raise
+        print(f" {time.perf_counter() - start:.2f}s", layer, f.name)
 
     con.commit()
 
