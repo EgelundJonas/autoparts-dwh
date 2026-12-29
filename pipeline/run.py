@@ -3,6 +3,7 @@ import duckdb
 import time
 import sys
 from pathlib import Path
+from datetime import datetime, timezone
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -11,7 +12,7 @@ os.chdir(ROOT)
 con = duckdb.connect("data/autoparts.duckdb")
 
 start_total = time.perf_counter()
-
+startet = datetime.now(timezone.utc)
 
 for f in sorted((Path("sql") / 'kontrol').glob("*.sql")):
     con.execute(f.read_text())
@@ -49,7 +50,17 @@ try:
 except Exception as e:
     print(f"failed to update: {e}")
     con.rollback()
+    con.execute(
+        "INSERT INTO kontrol.koersel_log VALUES (?, ?, ?, ?, ?)",
+        [startet, "koersel fejlet", time.perf_counter() - start_total, None, str(e)]
+    )
     sys.exit(1)
+
+antal = con.execute("SELECT COUNT(*) FROM gold.fact_ordrelinje").fetchall()[0][0]
+con.execute(
+    "INSERT INTO kontrol.koersel_log VALUES (?, ?, ?, ?, ?)",
+    [startet, "koersel ok", time.perf_counter() - start_total, antal, None]
+)
 
 tables = con.execute("""
     SELECT schema_name, table_name, estimated_size
