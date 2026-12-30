@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>autoparts-dwh</title>
+<style>
+  body { margin: 0; background: #fff; color: #222; font: 17px/1.55 Arial, Helvetica, sans-serif; }
+  main { max-width: 820px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { font-size: 30px; margin: 0 0 8px; }
+  h2 { font-size: 22px; margin: 44px 0 8px; padding-top: 16px; border-top: 1px solid #ccc; }
+  h3 { font-size: 17px; margin: 24px 0 4px; }
+  p { margin: 8px 0 14px; }
+  a { color: #0b5394; }
+  nav { margin: 16px 0; font-size: 15px; line-height: 1.9; }
+  nav a { margin-right: 14px; white-space: nowrap; }
+  .scroll { overflow-x: auto; margin: 12px 0 18px; }
+  table { border-collapse: collapse; width: 100%; font-size: 15px; }
+  th, td { text-align: left; padding: 6px 12px; border-bottom: 1px solid #ddd; vertical-align: top; }
+  th { border-bottom: 2px solid #888; }
+  th:first-child, td:first-child { padding-left: 0; }
+  .n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .d { white-space: nowrap; }
+  code { font-family: Consolas, Menlo, monospace; font-size: 0.9em; }
+  pre { background: #f4f4f4; border: 1px solid #ddd; padding: 12px; overflow-x: auto; font-size: 14px; line-height: 1.45; }
+  pre code { font-size: 1em; }
+  svg { display: block; width: 100%; min-width: 620px; height: auto; }
+  svg text { font-family: Arial, Helvetica, sans-serif; fill: #222; }
+  @media print { nav { display: none; } h2, h3 { break-after: avoid; } pre, table, svg { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<main>
+
+<h1>autoparts-dwh</h1>
+<p>Et lille data warehouse for en opdigtet autoreservedelsgrossist. Jeg indlæser månedlige CSV-udtræk, renser dem og samler dem i et stjerneskema, der kan svare på spørgsmål om priser, dækningsgrad og rabat. Det er bygget i SQL, Python og DuckDB, og ét trin har jeg også lavet i PySpark på Microsoft Fabric.</p>
+<p>Data er syntetiske og indeholder fejl med vilje. Koden ligger på <a href="https://github.com/EgelundJonas/autoparts-dwh">GitHub</a>.</p>
+
+<nav>
+  <a href="#flow">Dataflow</a>
+  <a href="#rensning">Rensning</a>
+  <a href="#model">Datamodel</a>
+  <a href="#koersel">Kørsel</a>
+  <a href="#rapporter">Rapporter</a>
+  <a href="#fabric">Fabric</a>
+  <a href="#begraensninger">Begrænsninger</a>
+</nav>
+
+<h2 id="flow">Dataflow</h2>
+<div class="scroll">
+<svg viewBox="0 0 780 120" role="img" aria-label="CSV-filer går til bronze, silver, gold og rapporter">
+  <defs><marker id="pil" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#555"/></marker></defs>
+  <g fill="#fff" stroke="#555">
+    <rect x="1" y="20" width="126" height="80"/><rect x="164" y="20" width="126" height="80"/><rect x="327" y="20" width="126" height="80"/><rect x="490" y="20" width="126" height="80"/><rect x="653" y="20" width="126" height="80"/>
+  </g>
+  <g stroke="#555" marker-end="url(#pil)"><path d="M127 60H163"/><path d="M290 60H326"/><path d="M453 60H489"/><path d="M616 60H652"/></g>
+  <g text-anchor="middle" font-size="16" font-weight="bold"><text x="64" y="48">CSV</text><text x="227" y="48">bronze</text><text x="390" y="48">silver</text><text x="553" y="48">gold</text><text x="716" y="48">rapporter</text></g>
+  <g text-anchor="middle" font-size="13"><text x="64" y="70">12 måneder</text><text x="64" y="87">5 filtyper</text><text x="227" y="70">rå tekst</text><text x="227" y="87">kun nye måneder</text><text x="390" y="70">typer, dubletter</text><text x="390" y="87">afviste linjer</text><text x="553" y="70">3 dimensioner</text><text x="553" y="87">2 faktatabeller</text><text x="716" y="70">dækningsgrad,</text><text x="716" y="87">rabat, priser</text></g>
+</svg>
+</div>
+<p>I bronze er alle kolonner tekst. Ellers ville en værdi som <code>5 stk</code> stoppe kørslen. Hver række får kildefil og indlæsningstid med, så jeg kan finde tilbage til den fil, den kom fra. Typer og regler kommer først i silver.</p>
+
+<h2 id="rensning">Rensning i silver</h2>
+<p>Jeg retter en værdi, når den kun kan betyde én ting. Skal jeg gætte, afviser jeg linjen og lægger den med en årsag i <code>silver.afviste_ordrelinjer</code>.</p>
+<div class="scroll">
+<table>
+  <tr><th>Problem i kilden</th><th class="n">Rækker</th><th>Behandling</th></tr>
+  <tr><td>Samme ordrelinje to gange</td><td class="n">120</td><td>Én beholdes</td></tr>
+  <tr><td>Samme ordre to gange</td><td class="n">24</td><td>Én beholdes</td></tr>
+  <tr><td>Antal skrevet som <code>5 stk</code></td><td class="n">50</td><td>Rettes til 5</td></tr>
+  <tr><td>Dato skrevet som <code>19-01-2026</code></td><td class="n">38</td><td>Læses som dag-måned-år</td></tr>
+  <tr><td>Ordre uden værksted</td><td class="n">12</td><td>Beholdes som <code>UKENDT</code></td></tr>
+  <tr><td>Mangler nettopris</td><td class="n">36</td><td>Afvises</td></tr>
+  <tr><td>Vare findes ikke i stamdata</td><td class="n">24</td><td>Afvises</td></tr>
+  <tr><td>Negativt antal</td><td class="n">23</td><td>Afvises</td></tr>
+</table>
+</div>
+
+<h3>Datoer i to formater</h3>
+<p>38 ordrer havde datoen i et andet format. Nogle af dem, fx <code>01-04-2026</code>, kan både være 1. april og 4. januar. Jeg holdt dem op mod den månedsmappe, filen lå i, og alle 38 passede med dagen først.</p>
+<pre><code>CAST(coalesce(
+    try_strptime(ordre_dato, '%Y-%m-%d'),
+    try_strptime(ordre_dato, '%d-%m-%Y')
+) AS DATE) AS ordre_dato</code></pre>
+
+<h3>Manglende nettopris</h3>
+<p>Jeg kunne have brugt listeprisen i stedet, men så ville det se ud, som om de 36 linjer var solgt helt uden rabat.</p>
+
+<h3>Afstemning</h3>
+<p>Jeg tjekker, at der ikke er forsvundet rækker: bronze = silver + afviste + dubletter.</p>
+<div class="scroll">
+<table>
+  <tr><th>Tabel</th><th class="n">Bronze</th><th class="n">Silver</th><th class="n">Afviste</th><th class="n">Dubletter</th><th class="n">Difference</th></tr>
+  <tr><td>Ordrer</td><td class="n">3.024</td><td class="n">3.000</td><td class="n">0</td><td class="n">24</td><td class="n">0</td></tr>
+  <tr><td>Ordrelinjer</td><td class="n">8.868</td><td class="n">8.665</td><td class="n">83</td><td class="n">120</td><td class="n">0</td></tr>
+</table>
+</div>
+
+<h2 id="model">Datamodel i gold</h2>
+<div class="scroll">
+<svg viewBox="0 0 780 400" role="img" aria-label="Stjerneskema: fact_ordrelinje er koblet til dim_dato, dim_vaerksted og dim_vare. fact_prisaendring er koblet til dim_dato og dim_vare.">
+  <g stroke="#555"><path d="M345 78L205 140"/><path d="M435 78L575 140"/><path d="M165 250V305"/><path d="M270 235L510 315"/><path d="M615 250V305"/></g>
+  <rect x="285" y="2" width="210" height="76" fill="#fff" stroke="#555"/>
+  <text x="296" y="24" font-size="15" font-weight="bold">dim_dato</text>
+  <text x="296" y="45" font-size="13">dato_key</text>
+  <text x="296" y="63" font-size="13">uge, maaned, kvartal</text>
+  <rect x="60" y="140" width="210" height="110" fill="#eef3f8" stroke="#555"/>
+  <text x="71" y="162" font-size="15" font-weight="bold">fact_ordrelinje</text>
+  <text x="71" y="183" font-size="13">ordre_nr + linje_nr</text>
+  <text x="71" y="201" font-size="13">antal, priser</text>
+  <text x="71" y="219" font-size="13">omsaetning</text>
+  <text x="71" y="237" font-size="13">daekningsbidrag</text>
+  <rect x="510" y="140" width="210" height="110" fill="#eef3f8" stroke="#555"/>
+  <text x="521" y="162" font-size="15" font-weight="bold">fact_prisaendring</text>
+  <text x="521" y="183" font-size="13">vare_key + dato_key</text>
+  <text x="521" y="201" font-size="13">listepris_ny</text>
+  <text x="521" y="219" font-size="13">kostpris_ny</text>
+  <rect x="60" y="305" width="210" height="94" fill="#fff" stroke="#555"/>
+  <text x="71" y="327" font-size="15" font-weight="bold">dim_vaerksted</text>
+  <text x="71" y="348" font-size="13">vaerksted_key</text>
+  <text x="71" y="366" font-size="13">region, kundegruppe</text>
+  <text x="71" y="384" font-size="13">gyldig_fra, gyldig_til</text>
+  <rect x="510" y="305" width="210" height="94" fill="#fff" stroke="#555"/>
+  <text x="521" y="327" font-size="15" font-weight="bold">dim_vare</text>
+  <text x="521" y="348" font-size="13">vare_key</text>
+  <text x="521" y="366" font-size="13">varegruppe, maerke</text>
+</svg>
+</div>
+
+<div class="scroll">
+<table>
+  <tr><th>Tabel</th><th>Én række er</th><th class="n">Rækker</th></tr>
+  <tr><td><code>fact_ordrelinje</code></td><td>én linje på én ordre</td><td class="n">8.665</td></tr>
+  <tr><td><code>fact_prisaendring</code></td><td>én prisændring på én vare på én dato</td><td class="n">178</td></tr>
+  <tr><td><code>dim_vare</code></td><td>én vare</td><td class="n">60</td></tr>
+  <tr><td><code>dim_vaerksted</code></td><td>én version af et værksted</td><td class="n">59</td></tr>
+  <tr><td><code>dim_dato</code></td><td>én dag i 2026</td><td class="n">365</td></tr>
+</table>
+</div>
+
+<h3>Værksteder skifter region og kundegruppe</h3>
+<p>Værkstederne har historik (SCD type 2). VK-020 har tre rækker, fordi det først skiftede kundegruppe og senere region:</p>
+<div class="scroll">
+<table>
+  <tr><th>Nøgle</th><th>Region</th><th>Kundegruppe</th><th>Gyldig fra</th><th>Gyldig til</th></tr>
+  <tr><td>25</td><td>Fyn</td><td>C</td><td class="d">2026-01-01</td><td class="d">2026-02-28</td></tr>
+  <tr><td>26</td><td>Fyn</td><td>B</td><td class="d">2026-03-01</td><td class="d">2026-05-31</td></tr>
+  <tr><td>27</td><td>Midtjylland</td><td>B</td><td class="d">2026-06-01</td><td class="d">9999-12-31</td></tr>
+</table>
+</div>
+<p>Hver ordrelinje peger på den version, der gjaldt på ordredatoen:</p>
+<pre><code>JOIN gold.dim_vaerksted d
+    ON d.vaerksted_nr = o.vaerksted_nr
+    AND o.ordre_dato BETWEEN d.gyldig_fra AND d.gyldig_til</code></pre>
+<p>Uden datoen i joinet rammer en linje alle versioner af sit værksted. For de kendte værksteder ville omsætningen blive 18,9 mio. kr. i stedet for 13,1 mio.</p>
+<p>Uden historik ville totalen passe, men fordelingen ville være forkert. Syddanmark ville stå til 1,41 mio. kr. i stedet for 1,59 mio., fordi nogle værksteder er flyttet i løbet af året.</p>
+
+<h2 id="koersel">Kørsel af pipelinen</h2>
+<p><code>pipeline/run.py</code> læser en kontroltabel med én række pr. SQL-fil. Den bestemmer rækkefølgen, om filen er aktiv, og hvor langt bronze er nået.</p>
+<div class="scroll">
+<table>
+  <tr><th>lag</th><th>filnavn</th><th class="n">raekkefoelge</th><th>aktiv</th><th>watermark</th></tr>
+  <tr><td>bronze</td><td>04_ordrer.sql</td><td class="n">104</td><td>true</td><td>2026-12</td></tr>
+  <tr><td>silver</td><td>04_ordrer.sql</td><td class="n">204</td><td>true</td><td></td></tr>
+  <tr><td>gold</td><td>04_fact_ordrelinje.sql</td><td class="n">304</td><td>true</td><td></td></tr>
+</table>
+</div>
+
+<h3>Kun nye måneder</h3>
+<p>Watermarket er den seneste måned, der er indlæst. Næste kørsel tager kun mapper med en nyere måned. Silver og gold er små og bygges forfra hver gang.</p>
+
+<h3>Når noget fejler</h3>
+<p>Hele kørslen er én transaktion, så data og watermark altid følges ad. Her er loggen fra to normale kørsler og én, hvor en gold-fil har en slåfejl med vilje:</p>
+<div class="scroll">
+<table>
+  <tr><th>status</th><th class="n">varighed_sek</th><th class="n">antal_ordrelinjer</th><th>fejlbesked</th></tr>
+  <tr><td>koersel ok</td><td class="n">0,11</td><td class="n">8.665</td><td></td></tr>
+  <tr><td>koersel ok</td><td class="n">0,10</td><td class="n">8.665</td><td></td></tr>
+  <tr><td>koersel fejlet</td><td class="n">0,09</td><td class="n"></td><td>Parser Error: syntax error at or near "SELEC"</td></tr>
+</table>
+</div>
+<p>Anden kørsel gav samme antal rækker som den første. Efter fejlen lå de 8.665 linjer der stadig, og scriptet sluttede med exit-kode 1. Kørslen stopper også, hvis en af fem vigtige tabeller er tom.</p>
+
+<h2 id="rapporter">Rapporter</h2>
+<h3>Dækningsgrad pr. varegruppe</h3>
+<p>Batterier falder fra juni. Rabatten er næsten den samme før og efter, men kostprisen er steget, uden at listeprisen er fulgt med.</p>
+<div class="scroll">
+<table>
+  <tr><th>Batterier</th><th class="n">Januar-maj</th><th class="n">Juni-december</th></tr>
+  <tr><td>Dækningsgrad</td><td class="n">29,7 %</td><td class="n">24,3 %</td></tr>
+  <tr><td>Rabat</td><td class="n">15,5 %</td><td class="n">15,8 %</td></tr>
+  <tr><td>Kostpris i forhold til listepris</td><td class="n">59,4 %</td><td class="n">63,8 %</td></tr>
+</table>
+</div>
+
+<h3>Rabat pr. værksted</h3>
+<p>VK-017 skiller sig ud. Værkstedet er i kundegruppe C, som i snit får 6,0 % i rabat, men får selv 17,0 %.</p>
+
+<h3>Region og kundegruppe</h3>
+<p>Kundegruppe A har den laveste dækningsgrad i alle de regioner, hvor den findes. Kostprisen er næsten den samme for alle tre grupper i forhold til listeprisen, så forskellen kommer fra rabatten.</p>
+<div class="scroll">
+<table>
+  <tr><th>Kundegruppe</th><th class="n">Omsætning</th><th class="n">Rabat</th><th class="n">Dækningsgrad</th></tr>
+  <tr><td>A</td><td class="n">3,26 mio. kr.</td><td class="n">25,3 %</td><td class="n">20,0 %</td></tr>
+  <tr><td>B</td><td class="n">6,05 mio. kr.</td><td class="n">15,2 %</td><td class="n">29,6 %</td></tr>
+  <tr><td>C</td><td class="n">3,82 mio. kr.</td><td class="n">6,0 %</td><td class="n">36,4 %</td></tr>
+</table>
+</div>
+
+<h3>Før og efter en ændring af listeprisen</h3>
+<p>Der er 54 ændringer af listeprisen i 2026. Rapporten sammenligner salget 30 dage før og 30 dage efter hver ændring.</p>
+<div class="scroll">
+<table>
+  <tr><th class="n">Prisændring</th><th class="n">Antal ændringer</th><th class="n">Solgt før</th><th class="n">Solgt efter</th><th class="n">Forskel</th></tr>
+  <tr><td class="n">-5 %</td><td class="n">9</td><td class="n">378</td><td class="n">488</td><td class="n">29,1 %</td></tr>
+  <tr><td class="n">3 %</td><td class="n">12</td><td class="n">483</td><td class="n">471</td><td class="n">-2,5 %</td></tr>
+  <tr><td class="n">5 %</td><td class="n">13</td><td class="n">410</td><td class="n">414</td><td class="n">1,0 %</td></tr>
+  <tr><td class="n">8 %</td><td class="n">13</td><td class="n">679</td><td class="n">576</td><td class="n">-15,2 %</td></tr>
+  <tr><td class="n">10 %</td><td class="n">7</td><td class="n">360</td><td class="n">425</td><td class="n">18,1 %</td></tr>
+</table>
+</div>
+<p>Salget steg efter prisnedsættelserne, men der er intet klart mønster ved prisstigninger. Med 7-13 ændringer pr. niveau er der for lidt data til at konkludere noget om prisfølsomhed.</p>
+
+<h3>Kostpris mod listepris</h3>
+<p>Prisen på én af hver vare i gruppen, med januar som indeks 100. For batterier er kostprisen steget 19 % og listeprisen 4 %. I de andre varegrupper følges de to nogenlunde ad.</p>
+<div class="scroll">
+<table>
+  <tr><th>Batterier</th><th class="n">Jan</th><th class="n">Mar</th><th class="n">Jun</th><th class="n">Sep</th><th class="n">Dec</th></tr>
+  <tr><td>Listepris</td><td class="n">100,0</td><td class="n">100,0</td><td class="n">101,2</td><td class="n">102,4</td><td class="n">104,0</td></tr>
+  <tr><td>Kostpris</td><td class="n">100,0</td><td class="n">103,4</td><td class="n">107,8</td><td class="n">112,6</td><td class="n">119,3</td></tr>
+</table>
+</div>
+
+<h3>Salg med lav dækningsgrad</h3>
+<p>166 ordrelinjer har en dækningsgrad under 5 %, og 31 af dem er solgt med tab. Tabet er kun ca. 3.200 kr., men 30 af de 31 linjer er til kundegruppe A, og 26 er batterier.</p>
+
+<h2 id="fabric">Samme trin i PySpark på Fabric</h2>
+<p><code>silver.ordrer</code> har jeg også skrevet i PySpark og gemt som Delta-tabel i et lakehouse i Fabric, med samme regler som i SQL-versionen:</p>
+<pre><code>vindue = Window.partitionBy("ordre_nr").orderBy(F.col("kildefil").desc())
+
+silver_ordrer = (
+    ordrer_vaerksted
+    .withColumn("ordre_nr", F.trim("ordre_nr").cast("int"))
+    .withColumn("raekke_nr", F.row_number().over(vindue))
+    .filter(F.col("raekke_nr") == 1)
+    ...
+)</code></pre>
+<p>Jeg sammenlignede de to tabeller med <code>exceptAll</code> begge veje på ordrenummer, dato og værksted. Der var 3.000 rækker i begge og ingen forskelle.</p>
+<!-- Skærmbilleder fra Fabric sættes ind her -->
+
+<h2 id="begraensninger">Begrænsninger</h2>
+<ul>
+  <li>Watermarket opdager ikke rettelser i gamle måneder. I dag skal måneden og de efterfølgende slettes i bronze og indlæses igen i hånden.</li>
+  <li>Surrogatnøglerne laves forfra ved hver kørsel, så gold skal altid bygges samlet.</li>
+  <li>Et negativt antal kan være en returvare. Det fremgår ikke af kilden, så indtil videre afviser jeg linjerne.</li>
+</ul>
+
+</main>
+</body>
+</html>
