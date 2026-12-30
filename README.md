@@ -2,7 +2,7 @@
 
 A small data warehouse demo on synthetic auto parts data. I load monthly CSV files into bronze, clean them in silver and build a star schema in gold. The reports use it to answer pricing questions about margin, discount and price changes.
 
-Built with Python, DuckDB and SQL. I also did one step in PySpark on Microsoft Fabric.
+Built with Python, DuckDB and SQL. I also did one step in PySpark on Microsoft Fabric, where the gold tables feed a semantic model and a small Power BI report.
 
 ## Layers
 - bronze: the raw files as text, plus source file and load time. A watermark makes sure only new months are loaded.

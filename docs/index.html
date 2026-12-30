@@ -24,6 +24,7 @@
   code { font-family: Consolas, Menlo, monospace; font-size: 0.9em; }
   pre { background: #f4f4f4; border: 1px solid #ddd; padding: 12px; overflow-x: auto; font-size: 14px; line-height: 1.45; }
   pre code { font-size: 1em; }
+  img { max-width: 100%; height: auto; border: 1px solid #ccc; }
   svg { display: block; width: 100%; min-width: 620px; height: auto; }
   svg text { font-family: Arial, Helvetica, sans-serif; fill: #222; }
   @media print { nav { display: none; } h2, h3 { break-after: avoid; } pre, table, svg { break-inside: avoid; } }
@@ -234,7 +235,8 @@
 <h3>Salg med lav dækningsgrad</h3>
 <p>166 ordrelinjer har en dækningsgrad under 5 %, og 31 af dem er solgt med tab. Tabet er kun ca. 3.200 kr., men 30 af de 31 linjer er til kundegruppe A, og 26 er batterier.</p>
 
-<h2 id="fabric">Samme trin i PySpark på Fabric</h2>
+<h2 id="fabric">Fabric</h2>
+<h3>Samme trin i PySpark</h3>
 <p><code>silver.ordrer</code> har jeg også skrevet i PySpark og gemt som Delta-tabel i et lakehouse i Fabric, med samme regler som i SQL-versionen:</p>
 <pre><code>vindue = Window.partitionBy("ordre_nr").orderBy(F.col("kildefil").desc())
 
@@ -246,7 +248,14 @@ silver_ordrer = (
     ...
 )</code></pre>
 <p>Jeg sammenlignede de to tabeller med <code>exceptAll</code> begge veje på ordrenummer, dato og værksted. Der var 3.000 rækker i begge og ingen forskelle.</p>
-<!-- Skærmbilleder fra Fabric sættes ind her -->
+<h3>Pipeline</h3>
+<p>En Fabric-pipeline kører notebooken og indlæser derefter gold-tabellerne i samme lakehouse. Gold er bygget i DuckDB og bliver indlæst fra Parquet-filer.</p>
+<p><a href="img/fabric-pipeline.png"><img src="img/fabric-pipeline.png" alt="Pipelinen i Fabric med silver_ordrer og gold_load, begge gennemført"></a></p>
+<h3>Semantisk model og rapport</h3>
+<p>Oven på gold ligger en semantisk model med Direct Lake. Den har de samme fem relationer som stjerneskemaet, alle fra mange til én.</p>
+<p><a href="img/semantisk-model.png"><img src="img/semantisk-model.png" alt="Den semantiske model i Fabric med to faktatabeller og tre dimensioner"></a></p>
+<p>Dækningsgrad og rabat er measures, der regnes ud af summerne. Tallene i rapporten er de samme som i SQL-rapporterne fra DuckDB.</p>
+<p><a href="img/rapport.png"><img src="img/rapport.png" alt="Power BI-rapport med omsætning, dækningsbidrag, dækningsgrad og rabat, og dækningsgrad pr. måned og kundegruppe"></a></p>
 
 <h2 id="begraensninger">Begrænsninger</h2>
 <ul>
